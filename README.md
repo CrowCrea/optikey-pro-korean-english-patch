@@ -6,6 +6,11 @@
 - [Full source · 소스 코드 · 源码](https://crowcrea.com/wp-content/uploads/2026/11/OptiKey-Pro-3.2.5-Korean-source.zip) — corresponding source under GPLv3, including build instructions.
 
 <a id="ko"></a>
+
+### 숫자 사전 통합판
+
+`112233`, `001122`처럼 숫자만으로 이루어진 항목을 사용자 사전에 저장할 수 있습니다. [v3.2.5-ko-en.2 릴리스](https://github.com/CrowCrea/optikey-pro-korean-english-patch/releases/tag/v3.2.5-ko-en.2)에서 교체용 DLL과 GPLv3 전체 소스를 받을 수 있습니다. [통합 소스 패치](OptiKey-Pro-3.2.5-Korean-Numeric.patch)는 공식 `v3.2.5` 소스에 적용합니다.
+
 ## OptiKey Pro 3.2.5 한·영 입력 패치
 Windows용 OptiKey Pro 3.2.5에서 한국어 키보드에 영어 입력을 추가하고, 숫자·기호 키와 화면 가장자리의 배치를 조정한 비공식 패치입니다. 전체 화면 대화 모드에서도 한글과 영어를 같은 입력창에 섞어 쓸 수 있습니다.
 ### 일반 입력

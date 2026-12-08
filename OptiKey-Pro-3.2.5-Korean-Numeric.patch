@@ -1,0 +1,1355 @@
+diff --git a/BUILD-KOREAN-PATCH.md b/BUILD-KOREAN-PATCH.md
+new file mode 100644
+index 0000000..92558fb
+--- /dev/null
++++ b/BUILD-KOREAN-PATCH.md
+@@ -0,0 +1,18 @@
++# OptiKey Pro 3.2.5 Korean–English typing patch
++
++CrowCrea modified the OptiKey Core keyboard layouts and input handling on 2026-11-29. This unofficial build is based on upstream OptiKey v3.2.5, commit `e1021d034b7fd73dd414b46491db4ae4080d3510`.
++
++The modified OptiKey source is distributed under the GNU General Public License, version 3. See `LICENSE.txt` and retain the notices in the original source. [Upstream release](https://github.com/OptiKey/OptiKey/releases/tag/v3.2.5)
++
++## Build the replacement DLL
++
++Use Windows, Visual Studio MSBuild with C# desktop/WPF support, and .NET Framework 4.6 reference assemblies. Restore the NuGet packages specified by the original solution. With `nuget.exe` on PATH in a Developer Command Prompt, run from this folder:
++
++```bat
++nuget restore OptiKey.sln
++msbuild src\JuliusSweetland.OptiKey.Core\JuliusSweetland.OptiKey.Core.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU
++```
++
++If the .NET Framework 4.6 targeting pack is unavailable on your machine, obtain the 4.6 reference assemblies through the `Microsoft.NETFramework.ReferenceAssemblies.net46` NuGet package and add `/p:FrameworkPathOverride=PATH_TO_NET46_REFERENCE_ASSEMBLIES` to the MSBuild command. The directory must contain `mscorlib.dll`. The version used for the patch build was 1.0.3.
++
++The output is `src/JuliusSweetland.OptiKey.Core/bin/Release/OptiKey.dll`. The optional `MouseSlim.xml` is a separate dynamic keyboard definition and does not need compiling.
+diff --git a/MouseSlim.xml b/MouseSlim.xml
+new file mode 100644
+index 0000000..52d9a2a
+--- /dev/null
++++ b/MouseSlim.xml
+@@ -0,0 +1,77 @@
++<!-- OptiKey Pro v3.2.5 Dynamic Keyboards -->
++<Keyboard>
++  <Name>MouseSlim</Name>
++  <HideFromKeyboardMenu>False</HideFromKeyboardMenu>
++  <WindowState>Docked</WindowState>
++  <DockSize>Full</DockSize>
++  <Position>Top</Position>
++  <Width>100%</Width>
++  <Height>10%</Height>
++  <HorizontalOffset>0</HorizontalOffset>
++  <VerticalOffset>0</VerticalOffset>
++  <BorderThickness>1,1,1,1</BorderThickness>
++  <SymbolMargin>8</SymbolMargin>
++
++  <Grid>
++    <Rows>1</Rows>
++    <Cols>11</Cols>
++  </Grid>
++
++  <Content>
++    <DynamicKey Row="0" Col="0">
++      <Label>ESC</Label>
++      <Action>Escape</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="1">
++      <Label>CTRL</Label>
++      <KeyToggle>LeftCtrl</KeyToggle>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="2">
++      <Symbol>MouseLeftClickIcon</Symbol>
++      <Action>MouseMoveAndLeftClick</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="3">
++      <Symbol>MouseRightClickIcon</Symbol>
++      <Action>MouseMoveAndRightClick</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="4">
++      <Symbol>MouseLeftDoubleClickIcon</Symbol>
++      <Action>MouseMoveAndLeftDoubleClick</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="5">
++      <Symbol>MouseScrollToTopIcon</Symbol>
++      <Action>MouseMoveAndScrollToTop</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="6">
++      <Symbol>MouseScrollToBottomIcon</Symbol>
++      <Action>MouseMoveAndScrollToBottom</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="7">
++      <Symbol>MouseDragIcon</Symbol>
++      <Action>MouseDrag</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="8">
++      <Symbol>MouseMagnifierIcon</Symbol>
++      <Action>MouseMagnifier</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="9">
++      <Symbol>ReplayLastMouseActionIcon</Symbol>
++      <Action>RepeatLastMouseAction</Action>
++    </DynamicKey>
++
++    <DynamicKey Row="0" Col="10">
++      <Symbol>BackIcon</Symbol>
++      <Label>Back</Label>
++      <Action>BackFromKeyboard</Action>
++    </DynamicKey>
++  </Content>
++</Keyboard>
+diff --git a/src/JuliusSweetland.OptiKey.Core/Enums/FunctionKeys.cs b/src/JuliusSweetland.OptiKey.Core/Enums/FunctionKeys.cs
+index 5d4f47e..30b1551 100644
+--- a/src/JuliusSweetland.OptiKey.Core/Enums/FunctionKeys.cs
++++ b/src/JuliusSweetland.OptiKey.Core/Enums/FunctionKeys.cs
+@@ -251,6 +251,9 @@ namespace JuliusSweetland.OptiKey.Enums
+         UkrainianUkraine,
+         UrduPakistan,
+         WebBrowsingKeyboard,
+-        YesQuestionResult
++        YesQuestionResult,
++        ConversationEnglishKoreanToggle,
++        KoreanTypingEnglishToggle,
++        OpenKoreanTypingControl
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/Extensions/StringExtensions.cs b/src/JuliusSweetland.OptiKey.Core/Extensions/StringExtensions.cs
+index 7ae4120..54d9b4b 100644
+--- a/src/JuliusSweetland.OptiKey.Core/Extensions/StringExtensions.cs
++++ b/src/JuliusSweetland.OptiKey.Core/Extensions/StringExtensions.cs
+@@ -20,6 +20,11 @@ namespace JuliusSweetland.OptiKey.Extensions
+             {
+                 //Trim white space
+                 string hash = entry.Trim();
++                if (hash.All(char.IsDigit))
++                {
++                    return hash;
++                }
++
+                 bool suppressRepeatedCharacters = true;
+ 
+                 //Phrase/Sentence - extract first letter of each word, from which we will build the hash
+@@ -118,8 +123,7 @@ namespace JuliusSweetland.OptiKey.Extensions
+ 
+         public static string CleanupPossibleDictionaryEntry(this string word)
+         {
+-            if (!string.IsNullOrWhiteSpace(word)
+-                && word.ToCharArray().Any(char.IsLetter))
++            if (!string.IsNullOrWhiteSpace(word))
+             {
+                 word = word.Trim();
+ 
+@@ -129,7 +133,7 @@ namespace JuliusSweetland.OptiKey.Extensions
+                     word = word.Substring(0, word.Length - 1);
+                 }
+ 
+-                if (word.Length > 1)
++                if (word.All(char.IsDigit) || (word.Length > 1 && word.Any(char.IsLetter)))
+                 {
+                     return word;
+                 }
+@@ -373,4 +377,4 @@ namespace JuliusSweetland.OptiKey.Extensions
+         }
+ 
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/JuliusSweetland.OptiKey.Core/Models/KeyValues.cs b/src/JuliusSweetland.OptiKey.Core/Models/KeyValues.cs
+index f9f5fce..5cc85af 100644
+--- a/src/JuliusSweetland.OptiKey.Core/Models/KeyValues.cs
++++ b/src/JuliusSweetland.OptiKey.Core/Models/KeyValues.cs
+@@ -98,6 +98,9 @@ namespace JuliusSweetland.OptiKey.Models
+         public static readonly KeyValue ConversationConfirmKeyboardKey = new KeyValue(FunctionKeys.ConversationConfirmKeyboard);
+         public static readonly KeyValue ConversationConfirmYesKey = new KeyValue(FunctionKeys.ConversationConfirmYes);
+         public static readonly KeyValue ConversationConfirmNoKey = new KeyValue(FunctionKeys.ConversationConfirmNo);
++        public static readonly KeyValue ConversationEnglishKoreanToggleKey = new KeyValue(FunctionKeys.ConversationEnglishKoreanToggle);
++        public static readonly KeyValue KoreanTypingEnglishToggleKey = new KeyValue(FunctionKeys.KoreanTypingEnglishToggle);
++        public static readonly KeyValue OpenKoreanTypingControlKey = new KeyValue(FunctionKeys.OpenKoreanTypingControl);
+         public static readonly KeyValue ConversationNumericAndSymbolsKeyboardKey = new KeyValue(FunctionKeys.ConversationNumericAndSymbolsKeyboard);
+         public static readonly KeyValue CopyAllFromScratchpad = new KeyValue(FunctionKeys.CopyAllFromScratchpad);
+         public static readonly KeyValue Currencies1KeyboardKey = new KeyValue(FunctionKeys.Currencies1Keyboard);
+@@ -734,6 +737,9 @@ namespace JuliusSweetland.OptiKey.Models
+                     FunctionKeys.ConversationConfirmKeyboard,
+                     FunctionKeys.ConversationConfirmYes,
+                     FunctionKeys.ConversationConfirmNo,
++                    FunctionKeys.ConversationEnglishKoreanToggle,
++                    FunctionKeys.KoreanTypingEnglishToggle,
++                    FunctionKeys.OpenKoreanTypingControl,
+                     FunctionKeys.ConversationNumericAndSymbolsKeyboard,
+                     FunctionKeys.CopyAllFromScratchpad,
+                     FunctionKeys.CroatianCroatia,
+@@ -887,4 +893,4 @@ namespace JuliusSweetland.OptiKey.Models
+             }
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/JuliusSweetland.OptiKey.Core/Services/IKeyboardOutputService.cs b/src/JuliusSweetland.OptiKey.Core/Services/IKeyboardOutputService.cs
+index 831d8d7..c578a72 100644
+--- a/src/JuliusSweetland.OptiKey.Core/Services/IKeyboardOutputService.cs
++++ b/src/JuliusSweetland.OptiKey.Core/Services/IKeyboardOutputService.cs
+@@ -12,6 +12,7 @@ namespace JuliusSweetland.OptiKey.Services
+         string Text { get; set; }
+         void ProcessFunctionKey(FunctionKeys functionKey);
+         void ProcessSingleKeyText(string capturedText);
++        void ProcessSingleKeyText(string capturedText, bool publishLatinLettersAsText);
+         Task ProcessSingleKeyPress(string key, KeyPressKeyValue.KeyPressType type);
+         void ProcessMultiKeyTextAndSuggestions(List<string> captureAndSuggestions);
+     }
+diff --git a/src/JuliusSweetland.OptiKey.Core/Services/KeyboardOutputService.cs b/src/JuliusSweetland.OptiKey.Core/Services/KeyboardOutputService.cs
+index 636c49e..00568f5 100644
+--- a/src/JuliusSweetland.OptiKey.Core/Services/KeyboardOutputService.cs
++++ b/src/JuliusSweetland.OptiKey.Core/Services/KeyboardOutputService.cs
+@@ -463,6 +463,11 @@ namespace JuliusSweetland.OptiKey.Services
+         }
+ 
+         public void ProcessSingleKeyText(string capturedText)
++        {
++            ProcessSingleKeyText(capturedText, publishLatinLettersAsText: false);
++        }
++
++        public void ProcessSingleKeyText(string capturedText, bool publishLatinLettersAsText)
+         {
+             //If the setting to type diacritics after letters is set to true then we want to apply the diacritic as soon as it is typed.
+             //Otherwise suppress it for now (it will be pressed down) and apply it when the next non-combining key is pressed.
+@@ -477,7 +482,7 @@ namespace JuliusSweetland.OptiKey.Services
+             Log.DebugFormat("Processing single key captured text '{0}'", capturedText.ToPrintableString());
+ 
+             var capturedTextAfterComposition = CombineStringWithActiveDeadKeys(capturedText);
+-            ProcessText(capturedTextAfterComposition, true);
++            ProcessText(capturedTextAfterComposition, true, publishLatinLettersAsText);
+ 
+             lastProcessedTextWasSuggestion = false;
+ 
+@@ -569,7 +574,7 @@ namespace JuliusSweetland.OptiKey.Services
+ 
+         #region Methods - private
+ 
+-        private void ProcessText(string newText, bool generateSuggestions)
++        private void ProcessText(string newText, bool generateSuggestions, bool publishLatinLettersAsText = false)
+         {
+             Log.DebugFormat("Processing captured text '{0}'", newText.ToPrintableString());
+ 
+@@ -716,7 +721,16 @@ namespace JuliusSweetland.OptiKey.Services
+             var textToPublish = newTextModified ?? newText;
+             foreach (var c in textToPublish)
+             {
+-                PublishKeyPress(c);
++                if (publishLatinLettersAsText && keyStateService.SimulateKeyStrokes && newTextModified != null
++                    && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
++                {
++                    publishService.TypeText(c.ToString());
++                }
++                else
++                {
++                    PublishKeyPress(c);
++                }
++
+                 ReleaseUnlockedKeys();
+             }
+ 
+@@ -1337,4 +1351,4 @@ namespace JuliusSweetland.OptiKey.Services
+ 
+         #endregion
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardHost.cs b/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardHost.cs
+index 9ae35f2..3e95041 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardHost.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardHost.cs
+@@ -213,9 +213,13 @@ namespace JuliusSweetland.OptiKey.UI.Controls
+ 
+             object newContent = ErrorContent;
+ 
+-            if (Keyboard is ViewModelKeyboards.Alpha1)
++            if (Keyboard is ViewModelKeyboards.Alpha1 alpha1)
+             {
+-                if (Settings.Default.UsingCommuniKateKeyboardLayout)
++                if (alpha1.KoreanPage != null && Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++                {
++                    newContent = new KoreanViews.Alpha1(english: true) { DataContext = Keyboard };
++                }
++                else if (Settings.Default.UsingCommuniKateKeyboardLayout)
+                 {
+                     newContent = (object) new CommonViews.CommuniKate {DataContext = Keyboard};
+                 }
+@@ -366,9 +370,13 @@ namespace JuliusSweetland.OptiKey.UI.Controls
+             //            break;
+             //    }
+             //}
+-            else if (Keyboard is ViewModelKeyboards.ConversationAlpha1)
++            else if (Keyboard is ViewModelKeyboards.ConversationAlpha1 conversationAlpha1)
+             {
+-                if (Settings.Default.UsingCommuniKateKeyboardLayout)
++                if (conversationAlpha1.KoreanPage != null)
++                {
++                    newContent = new EnglishViews.ConversationAlpha1(returnToKorean: true) { DataContext = Keyboard };
++                }
++                else if (Settings.Default.UsingCommuniKateKeyboardLayout)
+                 {
+                     newContent = (object)new CommonViews.CommuniKate { DataContext = Keyboard };
+                 }
+@@ -832,4 +840,4 @@ namespace JuliusSweetland.OptiKey.UI.Controls
+ 
+         #endregion
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardView.cs b/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardView.cs
+index 2e53eac..c64bd37 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardView.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Controls/KeyboardView.cs
+@@ -1,7 +1,11 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
++using System.Linq;
+ using System.Windows;
+ using System.Windows.Controls;
+ using System.Windows.Data;
++using System.Windows.Media;
++using JuliusSweetland.OptiKey.Models;
++using KeyboardStrings = JuliusSweetland.OptiKey.Properties.Resources;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Controls
+ {
+@@ -37,6 +41,127 @@ namespace JuliusSweetland.OptiKey.UI.Controls
+             SetResourceReference(StyleProperty, "KeyboardViewStyle");
+         }
+ 
++        protected void ApplyKoreanTypingLayout(bool symbolsPage = false)
++        {
++            var grid = (Grid)Content;
++            grid.Children.OfType<Output>().Single().ApplyKoreanTypingLayout();
++
++            var keys = grid.Children.OfType<Key>().ToArray();
++            var menu = keys.Single(key => key.Value == KeyValues.MenuKeyboardKey);
++            if (symbolsPage)
++            {
++                var nextPage = keys.Single(key => Grid.GetRow(key) == 2 && Grid.GetColumn(key) == 20);
++                grid.Children.Remove(menu);
++                Grid.SetColumnSpan(nextPage, 4);
++                nextPage.WidthSpan = 2;
++            }
++            else
++            {
++                var rightSpacer = keys.Single(key => Grid.GetRow(key) == 2 && Grid.GetColumn(key) == 23);
++                grid.Children.Remove(rightSpacer);
++                menu.Case = Enums.Case.None;
++                SetTextKey(menu, new KeyValue("?"), "?");
++                menu.SharedSizeGroup = "KeyWithSingleLetter";
++                menu.BackgroundColourOverride = Brushes.Black;
++                menu.ForegroundColourOverride = Brushes.White;
++                Grid.SetColumnSpan(menu, 3);
++                menu.WidthSpan = 1.5;
++            }
++
++            var mouse = keys.Single(key => key.Value == KeyValues.MouseKeyboardKey);
++            var browser = keys.Single(key => key.Value == KeyValues.WebBrowsingKeyboardKey);
++            var magnifier = keys.Single(key => key.Value == KeyValues.MouseMagnifierKey);
++            var keyboardSwitch = keys.Single(key => Grid.GetRow(key) == 3 && Grid.GetColumn(key) == 20);
++            var editingRowStart = keys.Single(key => Grid.GetRow(key) == 4 && Grid.GetColumn(key) == 0);
++            var bottomKeys = keys.Where(key => Grid.GetRow(key) == 5).ToDictionary(Grid.GetColumn);
++            var alphabet = bottomKeys[4];
++            alphabet.Case = Enums.Case.None;
++            SetTextKey(alphabet, KeyValues.KoreanTypingEnglishToggleKey, "ABC");
++            alphabet.SymbolGeometry = (Geometry)FindResource("AlphaIcon");
++            alphabet.SharedSizeGroup = "KeyWithSymbol";
++            alphabet.WidthSpan = 2;
++            grid.Children.Remove(bottomKeys[2]);
++            Grid.SetColumn(alphabet, 2);
++            Grid.SetColumnSpan(alphabet, 4);
++
++            grid.Children.Remove(magnifier);
++            grid.Children.Remove(browser);
++            foreach (var key in grid.Children.OfType<Key>().Where(key => Grid.GetRow(key) == 4 && Grid.GetColumn(key) > 0))
++            {
++                Grid.SetColumn(key, Grid.GetColumn(key) + 2);
++            }
++            Grid.SetColumnSpan(editingRowStart, 4);
++            editingRowStart.WidthSpan = 2;
++            Grid.SetColumnSpan(keyboardSwitch, 4);
++            keyboardSwitch.WidthSpan = 2;
++
++            var space = bottomKeys[8];
++            Key enter;
++            Grid.SetColumn(bottomKeys[12], 8);
++            if (symbolsPage)
++            {
++                keyboardSwitch.SymbolGeometry = (Geometry)FindResource("LanguageIcon");
++                keyboardSwitch.Text = "\uAE00\uC790";
++                Grid.SetColumn(bottomKeys[14], 10);
++                Grid.SetColumn(space, 12);
++                Grid.SetColumnSpan(space, 2);
++                space.WidthSpan = 1;
++                enter = bottomKeys[16];
++            }
++            else
++            {
++                grid.Children.Remove(bottomKeys[14]);
++                grid.Children.Remove(bottomKeys[16]);
++                Grid.SetColumn(space, 10);
++                enter = bottomKeys[18];
++            }
++
++            Grid.SetColumn(enter, 14);
++            Grid.SetColumnSpan(enter, 4);
++            enter.WidthSpan = 2;
++
++            Grid.SetColumn(bottomKeys[20], 18);
++            grid.Children.Remove(bottomKeys[22]);
++            Grid.SetRow(mouse, 5);
++            Grid.SetColumn(mouse, 20);
++
++            var home = new Key
++            {
++                SymbolGeometry = (Geometry)FindResource("BrowserHomeIcon"),
++                Text = "Control",
++                SharedSizeGroup = "KeyWithSymbol",
++                HeightSpan = 2,
++                Value = KeyValues.OpenKoreanTypingControlKey
++            };
++            Grid.SetRow(home, 4);
++            Grid.SetRowSpan(home, 2);
++            Grid.SetColumn(home, 22);
++            Grid.SetColumnSpan(home, 2);
++            grid.Children.Add(home);
++
++            foreach (var key in grid.Children.OfType<Key>().Where(key => Grid.GetRow(key) + Grid.GetRowSpan(key) > 5))
++            {
++                key.BackgroundColourOverride = Brushes.Black;
++                key.ForegroundColourOverride = Brushes.White;
++            }
++        }
++
++        internal static void SetTextKey(Key key, KeyValue value, string label)
++        {
++            key.SymbolGeometry = null;
++            key.Text = label;
++            key.SharedSizeGroup = "KeyWithDescription";
++            key.Value = value;
++        }
++
++        protected static void SetKoreanLanguageKey(Key key, KeyValue value)
++        {
++            key.Case = Enums.Case.None;
++            SetTextKey(key, value, "\uD55C\uAE00");
++            key.BackgroundColourOverride = Brushes.Black;
++            key.ForegroundColourOverride = Brushes.White;
++        }
++
+         public static readonly DependencyProperty SupportsCollapsedDockProperty =
+             DependencyProperty.Register("SupportsCollapsedDock", typeof(bool), typeof(KeyboardView), new PropertyMetadata(false));
+ 
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml
+index d680e4b..b6145de 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml
+@@ -27,7 +27,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+         </ResourceDictionary>
+     </UserControl.Resources>
+ 
+-    <Grid Background="{DynamicResource KeyDefaultBackgroundBrush}"
++    <Grid x:Name="OutputGrid" Background="{DynamicResource KeyDefaultBackgroundBrush}"
+           Grid.IsSharedSizeScope="True">
+         <Grid.RowDefinitions>
+             <RowDefinition Height="*" />
+@@ -135,7 +135,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       SharedSizeGroup="KeyWithSymbol"
+                           Value="{x:Static models:KeyValues.NextSuggestionsKey}"/>
+ 
+-        <controls:Key Grid.Row="1" Grid.Column="0"
++        <controls:Key x:Name="AddToDictionaryKey" Grid.Row="1" Grid.Column="0"
+                       SymbolGeometry="{StaticResource AddToDictionaryIcon}" 
+                       Text="{x:Static resx:Resources.ADD_TO_DICTIONARY_SPLIT_WITH_NEWLINE}"
+                       SharedSizeGroup="KeyWithSymbol"
+@@ -226,7 +226,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="{x:Static resx:Resources.TRANSLATE}"
+                       SharedSizeGroup="KeyWithSymbol"
+                       Value="{x:Static models:KeyValues.TranslationKey}"/>
+-        <controls:Key Grid.Row="1" Grid.Column="7"
++        <controls:Key x:Name="SpeakKey" Grid.Row="1" Grid.Column="7"
+                       SymbolGeometry="{StaticResource SpeakIcon}" 
+                       Text="{x:Static resx:Resources.SPEAK}"
+                       SharedSizeGroup="KeyWithSymbol"
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml.cs
+index 6fa634b..8cc0be4 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Controls/Output.xaml.cs
+@@ -6,7 +6,9 @@ using System.Windows;
+ using System.Windows.Controls;
+ using JuliusSweetland.OptiKey.Enums;
+ using JuliusSweetland.OptiKey.Extensions;
++using JuliusSweetland.OptiKey.Models;
+ using JuliusSweetland.OptiKey.Properties;
++using KeyboardStrings = JuliusSweetland.OptiKey.Properties.Resources;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Controls
+ {
+@@ -21,6 +23,15 @@ namespace JuliusSweetland.OptiKey.UI.Controls
+             Loaded += (sender, args) => NumberOfSuggestionsDisplayed = 4;
+         }
+ 
++        internal void ApplyKoreanTypingLayout()
++        {
++            KeyboardView.SetTextKey(AddToDictionaryKey, KeyValues.EscapeKey, KeyboardStrings.ESC);
++            AddToDictionaryKey.SetResourceReference(Key.BackgroundColourOverrideProperty, "KeyDefaultBackgroundBrush");
++            SpeakKey.Visibility = Visibility.Collapsed;
++            OutputGrid.ColumnDefinitions[7].Width = new GridLength(0);
++            ScratchpadWidthInKeys++;
++        }
++
+         public static readonly DependencyProperty NumberOfSuggestionsDisplayedProperty =
+             DependencyProperty.Register("NumberOfSuggestionsDisplayed", typeof (int), typeof (Output), new PropertyMetadata(default(int)));
+ 
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/Alpha1.cs b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/Alpha1.cs
+index f9329af..f64d64f 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/Alpha1.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/Alpha1.cs
+@@ -5,8 +5,15 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels.Keyboards
+ {
+     public class Alpha1 : Keyboard
+     {
+-        public Alpha1() : base(multiKeySelectionSupported:true)
++        public Alpha1() : this(null)
+         {
+         }
++
++        internal Alpha1(IKeyboard koreanPage) : base(multiKeySelectionSupported: true)
++        {
++            KoreanPage = koreanPage;
++        }
++
++        internal IKeyboard KoreanPage { get; }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationAlpha1.cs b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationAlpha1.cs
+index 296ba9a..b2aa235 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationAlpha1.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationAlpha1.cs
+@@ -6,9 +6,16 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels.Keyboards
+ {
+     public class ConversationAlpha1 : BackActionKeyboard, IConversationKeyboard
+     {
+-        public ConversationAlpha1(Action backAction)
++        public ConversationAlpha1(Action backAction) : this(backAction, null)
++        {
++        }
++
++        internal ConversationAlpha1(Action backAction, IKeyboard koreanPage)
+             : base(backAction, simulateKeyStrokes: false, multiKeySelectionSupported: true)
+         {
++            KoreanPage = koreanPage;
+         }
++
++        internal IKeyboard KoreanPage { get; }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationNumericAndSymbols.cs b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationNumericAndSymbols.cs
+index 118f0b4..15d9265 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationNumericAndSymbols.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/Keyboards/ConversationNumericAndSymbols.cs
+@@ -6,8 +6,16 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels.Keyboards
+ {
+     public class ConversationNumericAndSymbols : BackActionKeyboard, IConversationKeyboard
+     {
+-        public ConversationNumericAndSymbols(Action backAction) : base(backAction, simulateKeyStrokes: false)
++        public ConversationNumericAndSymbols(Action backAction) : this(backAction, null)
+         {
+         }
++
++        internal ConversationNumericAndSymbols(Action backAction, IKeyboard alphabetPage)
++            : base(backAction, simulateKeyStrokes: false)
++        {
++            AlphabetPage = alphabetPage;
++        }
++
++        internal IKeyboard AlphabetPage { get; }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.ServiceEventHandlers.cs b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.ServiceEventHandlers.cs
+index 958e6d9..6991869 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.ServiceEventHandlers.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.ServiceEventHandlers.cs
+@@ -3,6 +3,7 @@ using System;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Linq;
++using System.Runtime.CompilerServices;
+ using System.Runtime.InteropServices;
+ using System.Threading;
+ using System.Threading.Tasks;
+@@ -355,7 +356,103 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+             Log.Info("DetachInputServiceEventHandlers complete.");
+         }
+ 
+-        private void ProcessChangeKeyboardKeyValue(ChangeKeyboardKeyValue keyValue)
++        private readonly ConditionalWeakTable<IKeyboard, IKeyboard> koreanTypingReturnPages =
++            new ConditionalWeakTable<IKeyboard, IKeyboard>();
++
++        private static bool IsSymbolsPage(IKeyboard keyboard)
++        {
++            return keyboard is NumericAndSymbols1 || keyboard is NumericAndSymbols2 || keyboard is NumericAndSymbols3;
++        }
++
++        private static bool IsKoreanTypingPage(IKeyboard keyboard)
++        {
++            return Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea
++                && (keyboard is Alpha1 || keyboard is Alpha2 || IsSymbolsPage(keyboard));
++        }
++
++        private void SwitchTypingPage(IKeyboard page)
++        {
++            var previous = Keyboard;
++            if (IsKoreanTypingPage(page) && previous != null)
++            {
++                var returnPage = previous;
++                if (IsKoreanTypingPage(previous))
++                {
++                    if (IsSymbolsPage(previous) == IsSymbolsPage(page))
++                    {
++                        koreanTypingReturnPages.TryGetValue(previous, out returnPage);
++                    }
++                    else if (IsSymbolsPage(previous)
++                        && koreanTypingReturnPages.TryGetValue(previous, out var symbolsEntryPage))
++                    {
++                        if (symbolsEntryPage is Alpha1 || symbolsEntryPage is Alpha2)
++                        {
++                            koreanTypingReturnPages.TryGetValue(symbolsEntryPage, out returnPage);
++                        }
++                        else
++                        {
++                            returnPage = symbolsEntryPage;
++                        }
++                    }
++                }
++
++                if (returnPage != null)
++                {
++                    koreanTypingReturnPages.Add(page, returnPage);
++                }
++            }
++
++            Keyboard = page;
++        }
++
++        private bool TryReturnFromKoreanTypingPage()
++        {
++            if (!IsKoreanTypingPage(Keyboard))
++            {
++                return false;
++            }
++
++            var returnPage = (Keyboard as Alpha1)?.KoreanPage;
++            if (returnPage == null && !koreanTypingReturnPages.TryGetValue(Keyboard, out returnPage))
++            {
++                return false;
++            }
++
++            Keyboard = returnPage;
++            return true;
++        }
++
++        private bool TryOpenKoreanDynamicKeyboard(string filename, bool suppressModifiers = false)
++        {
++            if (!IsKoreanTypingPage(Keyboard))
++            {
++                return false;
++            }
++
++            var directory = Settings.Default.DynamicKeyboardsLocation;
++            if (string.IsNullOrWhiteSpace(directory))
++            {
++                return false;
++            }
++
++            var path = Path.Combine(directory, filename);
++            if (!File.Exists(path))
++            {
++                return false;
++            }
++
++            var restoreModifiers = suppressModifiers && keyStateService.SimulateKeyStrokes
++                && Settings.Default.SuppressModifierKeysWhenInMouseKeyboard
++                    ? keyStateService.ReleaseModifiers(Log)
++                    : null;
++
++            ProcessChangeKeyboardKeyValue(new ChangeKeyboardKeyValue(path),
++                clearScratchpad: false, restoreModifiers: restoreModifiers);
++            return true;
++        }
++
++        private void ProcessChangeKeyboardKeyValue(ChangeKeyboardKeyValue keyValue,
++            bool clearScratchpad = true, Action restoreModifiers = null)
+         {
+             if (Keyboard is Minimised)
+             {
+@@ -379,6 +476,7 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+             {
+                 backAction = () =>
+                 {
++                    restoreModifiers?.Invoke();
+                     mainWindowManipulationService.ResizeDockToFull();
+                     Keyboard = currentKeyboard;
+                 };
+@@ -422,9 +520,10 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                     keyValue.KeyboardFilename, initialKeyStates);
+                 Keyboard = newDynKeyboard;
+ 
+-                // Clear the scratchpad when launching a dynamic keyboard.
+-                // (scratchpad only supported on single dynamic keyboard currently)
+-                keyboardOutputService.ProcessFunctionKey(FunctionKeys.ClearScratchpad);
++                if (clearScratchpad)
++                {
++                    keyboardOutputService.ProcessFunctionKey(FunctionKeys.ClearScratchpad);
++                }
+             }
+         }
+ 
+@@ -445,7 +544,15 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                 if (!string.IsNullOrEmpty(singleKeyValue.String))
+                 {
+                     //Single key string
+-                    keyboardOutputService.ProcessSingleKeyText(singleKeyValue.String);
++                    if (Keyboard is Alpha1 alpha && alpha.KoreanPage != null
++                        && Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++                    {
++                        keyboardOutputService.ProcessSingleKeyText(singleKeyValue.String, publishLatinLettersAsText: true);
++                    }
++                    else
++                    {
++                        keyboardOutputService.ProcessSingleKeyText(singleKeyValue.String);
++                    }
+                 }
+ 
+                 if (singleKeyValue.FunctionKey != null)
+@@ -913,7 +1020,22 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                     AddTextToDictionary();
+                     break;
+ 
++                case FunctionKeys.KoreanTypingEnglishToggle:
++                    if (IsKoreanTypingPage(currentKeyboard))
++                    {
++                        Keyboard = (currentKeyboard as Alpha1)?.KoreanPage ?? new Alpha1(currentKeyboard);
++                    }
++                    return;
++
+                 case FunctionKeys.Alpha1Keyboard:
++                    if (IsKoreanTypingPage(currentKeyboard) && IsSymbolsPage(currentKeyboard)
++                        && koreanTypingReturnPages.TryGetValue(currentKeyboard, out var symbolsEntryPage)
++                        && symbolsEntryPage is Alpha1 englishAlphabet && englishAlphabet.KoreanPage != null)
++                    {
++                        Keyboard = englishAlphabet;
++                        return;
++                    }
++
+                     if (Settings.Default.EnableCommuniKateKeyboardLayout)
+                     {
+                         Settings.Default.UsingCommuniKateKeyboardLayout = Settings.Default.UseCommuniKateKeyboardLayoutByDefault;
+@@ -921,12 +1043,12 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                         Settings.Default.CommuniKateKeyboardPrevious1Context = currentKeyboard.ToString();
+                     }
+                     Log.Info("Changing keyboard to Alpha1.");
+-                    Keyboard = new Alpha1();
++                    SwitchTypingPage(new Alpha1());
+                     break;
+ 
+                 case FunctionKeys.Alpha2Keyboard:
+                     Log.Info("Changing keyboard to Alpha2.");
+-                    Keyboard = new Alpha2();
++                    SwitchTypingPage(new Alpha2());
+                     break;
+ 
+                 case FunctionKeys.Alpha3Keyboard:
+@@ -941,6 +1063,11 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+ 
+                 case FunctionKeys.BackFromKeyboard:
+                     Log.Info("Navigating back from keyboard.");
++                    if (TryReturnFromKoreanTypingPage())
++                    {
++                        break;
++                    }
++
+                     var navigableKeyboard = Keyboard as IBackAction;
+                     if (navigableKeyboard != null && navigableKeyboard.BackAction != null)
+                     {
+@@ -1022,7 +1149,45 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                     Keyboard = new Alpha1();
+                     break;
+ 
++                case FunctionKeys.ConversationEnglishKoreanToggle:
++                    if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++                    {
++                        if (currentKeyboard is ConversationAlpha1 englishPage && englishPage.KoreanPage != null)
++                        {
++                            Keyboard = englishPage.KoreanPage;
++                        }
++                        else if (currentKeyboard is ConversationAlpha1 || currentKeyboard is ConversationAlpha2)
++                        {
++                            var koreanPage = (IBackAction)currentKeyboard;
++                            Keyboard = new ConversationAlpha1(koreanPage.BackAction, currentKeyboard);
++                        }
++                        else if (currentKeyboard is ConversationNumericAndSymbols symbols)
++                        {
++                            var alphabet = symbols.AlphabetPage;
++                            if (alphabet is ConversationAlpha1 previousEnglish && previousEnglish.KoreanPage != null)
++                            {
++                                Keyboard = previousEnglish;
++                            }
++                            else
++                            {
++                                Keyboard = new ConversationAlpha1(symbols.BackAction,
++                                    alphabet ?? new ConversationAlpha1(symbols.BackAction));
++                            }
++                        }
++                    }
++                    return;
++
+                 case FunctionKeys.ConversationAlpha1Keyboard:
++                    if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea
++                        && currentKeyboard is ConversationNumericAndSymbols numbers)
++                    {
++                        var alphabet = numbers.AlphabetPage;
++                        Keyboard = (alphabet as ConversationAlpha1)?.KoreanPage
++                            ?? alphabet
++                            ?? new ConversationAlpha1(numbers.BackAction);
++                        return;
++                    }
++
+                     if (Settings.Default.EnableCommuniKateKeyboardLayout)
+                     {
+                         Settings.Default.UsingCommuniKateKeyboardLayout = Settings.Default.UseCommuniKateKeyboardLayoutByDefault;
+@@ -1191,7 +1356,12 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                                         mainWindowManipulationService.SetOpacity(opacityBeforeConversationNumericAndSymbols);
+                                         Keyboard = currentKeyboard;
+                                     };
+-                    Keyboard = new ConversationNumericAndSymbols(conversationNumericAndSymbolsBackAction);
++                    var conversationAlphabetPage = Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea
++                        && (currentKeyboard is ConversationAlpha1 || currentKeyboard is ConversationAlpha2)
++                            ? currentKeyboard
++                            : null;
++                    Keyboard = new ConversationNumericAndSymbols(conversationNumericAndSymbolsBackAction,
++                        conversationAlphabetPage);
+                     Log.Info("Maximising window.");
+                     mainWindowManipulationService.Maximise();
+                     Log.InfoFormat("Setting opacity to 1 (fully opaque)");
+@@ -1479,6 +1649,13 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                     ToggleLookToScroll();
+                     break;
+ 
++                case FunctionKeys.OpenKoreanTypingControl:
++                    if (TryOpenKoreanDynamicKeyboard("Central.xml"))
++                    {
++                        return;
++                    }
++                    goto case FunctionKeys.MenuKeyboard;
++
+                 case FunctionKeys.MenuKeyboard:
+                     Log.Info("Restoring window size.");
+                     mainWindowManipulationService.Restore();
+@@ -1616,6 +1793,11 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+ 
+                 case FunctionKeys.MouseKeyboard:
+                     {
++                        if (TryOpenKoreanDynamicKeyboard("MouseSlim.xml", suppressModifiers: true))
++                        {
++                            break;
++                        }
++
+                         Log.Info("Changing keyboard to Mouse.");
+                         Action backAction;
+                         if (keyStateService.SimulateKeyStrokes
+@@ -2241,17 +2423,17 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+ 
+                 case FunctionKeys.NumericAndSymbols1Keyboard:
+                     Log.Info("Changing keyboard to NumericAndSymbols1.");
+-                    Keyboard = new NumericAndSymbols1();
++                    SwitchTypingPage(new NumericAndSymbols1());
+                     break;
+ 
+                 case FunctionKeys.NumericAndSymbols2Keyboard:
+                     Log.Info("Changing keyboard to NumericAndSymbols2.");
+-                    Keyboard = new NumericAndSymbols2();
++                    SwitchTypingPage(new NumericAndSymbols2());
+                     break;
+ 
+                 case FunctionKeys.NumericAndSymbols3Keyboard:
+                     Log.Info("Changing keyboard to Symbols3.");
+-                    Keyboard = new NumericAndSymbols3();
++                    SwitchTypingPage(new NumericAndSymbols3());
+                     break;
+ 
+                 case FunctionKeys.PersianIran:
+@@ -2938,4 +3120,4 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+         }
+     }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.cs b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.cs
+index a7190b0..1e8c36a 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/ViewModels/MainViewModel.cs
+@@ -155,6 +155,11 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+         public void BackFromKeyboard()
+         {
+             Log.Info("Navigating back from keyboard via contextmenu.");
++            if (TryReturnFromKoreanTypingPage())
++            {
++                return;
++            }
++
+             var navigableKeyboard = Keyboard as IBackAction;
+             if (navigableKeyboard != null && navigableKeyboard.BackAction != null)
+             {
+@@ -400,7 +405,7 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+             switch (keyboardEnum)
+             {
+                 case Enums.Keyboards.Alpha:
+-                    Keyboard = new Alpha1();
++                    SwitchTypingPage(new Alpha1());
+                     break;
+ 
+                 case Enums.Keyboards.ConversationAlpha:
+@@ -462,15 +467,15 @@ namespace JuliusSweetland.OptiKey.UI.ViewModels
+                     break;
+ 
+                 case Enums.Keyboards.NumericAndSymbols1:
+-                    Keyboard = new NumericAndSymbols1();
++                    SwitchTypingPage(new NumericAndSymbols1());
+                     break;
+ 
+                 case Enums.Keyboards.NumericAndSymbols2:
+-                    Keyboard = new NumericAndSymbols2();
++                    SwitchTypingPage(new NumericAndSymbols2());
+                     break;
+ 
+                 case Enums.Keyboards.NumericAndSymbols3:
+-                    Keyboard = new NumericAndSymbols3();
++                    SwitchTypingPage(new NumericAndSymbols3());
+                     break;
+ 
+                 case Enums.Keyboards.PhysicalKeys:
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml
+index a250dcf..b981cca 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml
+@@ -137,7 +137,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                   Value="?" />
+     <controls:Key Grid.Row="3" Grid.Column="19" />
+ 
+-    <controls:Key Grid.Row="4" Grid.Column="0" />
++    <controls:Key x:Name="ConfirmationSpacer" Grid.Row="4" Grid.Column="0" />
+     <controls:Key Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Case="None"
+                   Text="'"
+                   SharedSizeGroup="KeyWithSingleLetter"
+@@ -178,7 +178,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                   Value="{x:Static models:KeyValues.BackManyKey}" />
+     <controls:Key Grid.Row="4" Grid.Column="19" />
+ 
+-    <ContentControl Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="1">
++    <ContentControl x:Name="ConfirmationKey" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="1">
+       <ContentControl.Style>
+         <Style TargetType="{x:Type ContentControl}">
+           <Style.Triggers>
+@@ -195,12 +195,12 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+         </Style>
+       </ContentControl.Style>
+     </ContentControl>
+-    <controls:Key Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
++    <controls:Key x:Name="ShiftKey" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
+                   SymbolGeometry="{StaticResource ShiftIcon}"
+                   Text="{x:Static resx:Resources.SHIFT}"
+                   SharedSizeGroup="KeyWithSymbol"
+                   Value="{x:Static models:KeyValues.LeftShiftKey}" />
+-    <controls:Key Grid.Row="5" Grid.Column="3" Grid.ColumnSpan="2"
++    <controls:Key x:Name="AlphabetKey" Grid.Row="5" Grid.Column="3" Grid.ColumnSpan="2"
+                   SymbolGeometry="{StaticResource AlphaIcon}"
+                   Text="{x:Static resx:Resources.ALPHA_1}"
+                   SharedSizeGroup="KeyWithSymbol"
+@@ -223,7 +223,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                   Text="+"
+                   SharedSizeGroup="KeyWithSingleLetter"
+                   Value="+" />
+-    <ContentControl Grid.Row="5" Grid.Column="15" Grid.ColumnSpan="2">
++    <ContentControl x:Name="BackOrQuitKey" Grid.Row="5" Grid.Column="15" Grid.ColumnSpan="2">
+       <ContentControl.Style>
+         <Style TargetType="{x:Type ContentControl}">
+           <Setter Property="Content">
+@@ -249,11 +249,11 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+         </Style>
+       </ContentControl.Style>
+     </ContentControl>
+-    <controls:Key Grid.Row="5" Grid.Column="17" Grid.ColumnSpan="2"
++    <controls:Key x:Name="CalibrationKey" Grid.Row="5" Grid.Column="17" Grid.ColumnSpan="2"
+                   SymbolGeometry="{StaticResource CalibrateIcon}"
+                   Text="{x:Static resx:Resources.RE_CALIBRATE}"
+                   SharedSizeGroup="KeyWithSymbol"
+                   Value="{x:Static models:KeyValues.CalibrateKey}" />
+-    <controls:Key Grid.Row="5" Grid.Column="19" />
++    <controls:Key x:Name="RightSpacer" Grid.Row="5" Grid.Column="19" />
+   </Grid>
+ </controls:KeyboardView>
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml.cs
+index 1297088..db43704 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/ConversationNumericAndSymbols.xaml.cs
+@@ -1,5 +1,10 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ using JuliusSweetland.OptiKey.UI.Controls;
++using System.Windows.Controls;
++using System.Windows.Media;
++using JuliusSweetland.OptiKey.Enums;
++using JuliusSweetland.OptiKey.Models;
++using JuliusSweetland.OptiKey.Properties;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+ {
+@@ -11,6 +16,26 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+         public ConversationNumericAndSymbols()
+         {
+             InitializeComponent();
++            if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++            {
++                ShiftKey.SymbolGeometry = (Geometry)FindResource("AlphaIcon");
++                ShiftKey.Case = Enums.Case.None;
++                ShiftKey.Text = "ABC";
++                ShiftKey.Value = KeyValues.ConversationEnglishKoreanToggleKey;
++                SetKoreanLanguageKey(AlphabetKey, KeyValues.ConversationAlpha1KeyboardKey);
++
++                var grid = (Grid)Content;
++                grid.Children.Remove(ConfirmationSpacer);
++                Grid.SetRow(ConfirmationKey, 4);
++                Grid.SetColumn(ShiftKey, 0);
++                Grid.SetColumn(AlphabetKey, 2);
++                Grid.SetColumnSpan(AlphabetKey, 3);
++                AlphabetKey.WidthSpan = 1.5;
++
++                grid.Children.Remove(CalibrationKey);
++                grid.Children.Remove(RightSpacer);
++                Grid.SetColumnSpan(BackOrQuitKey, 5);
++            }
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml
+index ea54fcb..777f6b9 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml
+@@ -189,7 +189,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="&quot;"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="&quot;"/>
+-        <controls:Key Grid.Row="4" Grid.Column="14" Grid.ColumnSpan="2" Case="None"
++        <controls:Key x:Name="ExclamationKey" Grid.Row="4" Grid.Column="14" Grid.ColumnSpan="2" Case="None"
+                       Text="!"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="!"/>
+@@ -241,7 +241,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="."
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="."/>
+-        <controls:Key Grid.Row="5" Grid.Column="14" Grid.ColumnSpan="2" Case="None"
++        <controls:Key x:Name="QuestionKey" Grid.Row="5" Grid.Column="14" Grid.ColumnSpan="2" Case="None"
+                       Text="?"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="?"/>
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml.cs
+index d139353..f61b473 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols1.xaml.cs
+@@ -1,5 +1,7 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ using JuliusSweetland.OptiKey.UI.Controls;
++using JuliusSweetland.OptiKey.Enums;
++using JuliusSweetland.OptiKey.Properties;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+ {
+@@ -11,6 +13,15 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+         public NumericAndSymbols1()
+         {
+             InitializeComponent();
++            if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++            {
++                ApplyKoreanTypingLayout(symbolsPage: true);
++                var exclamation = ExclamationKey.Value;
++                ExclamationKey.Value = QuestionKey.Value;
++                ExclamationKey.Text = QuestionKey.Text;
++                QuestionKey.Value = exclamation;
++                QuestionKey.Text = exclamation.String;
++            }
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols2.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols2.xaml.cs
+index 8c3e41b..9b251ec 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols2.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols2.xaml.cs
+@@ -1,5 +1,7 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ using JuliusSweetland.OptiKey.UI.Controls;
++using JuliusSweetland.OptiKey.Enums;
++using JuliusSweetland.OptiKey.Properties;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+ {
+@@ -11,6 +13,10 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+         public NumericAndSymbols2()
+         {
+             InitializeComponent();
++            if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++            {
++                ApplyKoreanTypingLayout(symbolsPage: true);
++            }
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols3.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols3.xaml.cs
+index e99dc3d..a938220 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols3.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Common/NumericAndSymbols3.xaml.cs
+@@ -1,5 +1,7 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ using JuliusSweetland.OptiKey.UI.Controls;
++using JuliusSweetland.OptiKey.Enums;
++using JuliusSweetland.OptiKey.Properties;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+ {
+@@ -11,6 +13,10 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Common
+         public NumericAndSymbols3()
+         {
+             InitializeComponent();
++            if (Settings.Default.KeyboardAndDictionaryLanguage == Languages.KoreanKorea)
++            {
++                ApplyKoreanTypingLayout(symbolsPage: true);
++            }
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml
+index 515530e..65cd4e1 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml
+@@ -197,7 +197,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Value="{x:Static models:KeyValues.BackManyKey}"/>
+         <controls:Key Grid.Row="4" Grid.Column="19" />
+         
+-        <controls:Key Grid.Row="5" Grid.Column="0"  Grid.ColumnSpan="2"
++        <controls:Key x:Name="CalibrationKey" Grid.Row="5" Grid.Column="0"  Grid.ColumnSpan="2"
+                       SymbolGeometry="{StaticResource CalibrateIcon}"
+                       Text="{x:Static resx:Resources.RE_CALIBRATE}"
+                       SharedSizeGroup="KeyWithSymbol"
+@@ -230,12 +230,12 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="'"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="'"/>
+-        <controls:Key Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="2"
++        <controls:Key x:Name="MultiKeySelectionKey" Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="2"
+                       SymbolGeometry="{StaticResource MultiKeySelectionIcon}"
+                       Text="{x:Static resx:Resources.MULTI_KEY_SELECTION_SPLIT_WITH_NEWLINE}"
+                       SharedSizeGroup="KeyWithSymbol"
+                       Value="{x:Static models:KeyValues.MultiKeySelectionIsOnKey}"/>
+-        <ContentControl Grid.Row="5" Grid.Column="18" Grid.ColumnSpan="2">
++        <ContentControl x:Name="BackOrQuitKey" Grid.Row="5" Grid.Column="18" Grid.ColumnSpan="2">
+             <ContentControl.Style>
+                 <Style TargetType="{x:Type ContentControl}">
+                     <Setter Property="Content">
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml.cs
+index 886960f..e1b6f99 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/English/ConversationAlpha1.xaml.cs
+@@ -1,5 +1,7 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
++using System.Windows.Controls;
+ using JuliusSweetland.OptiKey.UI.Controls;
++using JuliusSweetland.OptiKey.Models;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.English
+ {
+@@ -8,9 +10,20 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.English
+     /// </summary>
+     public partial class ConversationAlpha1 : KeyboardView
+     {
+-        public ConversationAlpha1() : base(shiftAware: true)
++        public ConversationAlpha1() : this(false)
++        {
++        }
++
++        internal ConversationAlpha1(bool returnToKorean) : base(shiftAware: true)
+         {
+             InitializeComponent();
++            if (returnToKorean)
++            {
++                SetKoreanLanguageKey(CalibrationKey, KeyValues.ConversationEnglishKoreanToggleKey);
++                ((Grid)Content).Children.Remove(MultiKeySelectionKey);
++                Grid.SetColumn(BackOrQuitKey, 16);
++                Grid.SetColumnSpan(BackOrQuitKey, 4);
++            }
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha1.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha1.xaml.cs
+index 3584f51..8e7c6ea 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha1.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha1.xaml.cs
+@@ -1,5 +1,10 @@
+ ﻿// Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
++using System.Linq;
++using System.Windows.Controls;
++using System.Windows.Media;
++using JuliusSweetland.OptiKey.Models;
+ using JuliusSweetland.OptiKey.UI.Controls;
++using KeyboardStrings = JuliusSweetland.OptiKey.Properties.Resources;
+ 
+ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Korean
+ {
+@@ -8,9 +13,45 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Korean
+     /// </summary>
+     public partial class Alpha1 : KeyboardView
+     {
+-        public Alpha1() : base(shiftAware: false)
++        public Alpha1() : this(false)
++        {
++        }
++
++        internal Alpha1(bool english) : base(shiftAware: english)
+         {
+             InitializeComponent();
++            ApplyKoreanTypingLayout();
++            if (english)
++            {
++                ApplyEnglishLetters();
++            }
++        }
++
++        private void ApplyEnglishLetters()
++        {
++            var keys = ((Grid)Content).Children.OfType<Key>().ToArray();
++            var letterKeys = keys.Where(key => key.Value?.String?.Length == 1
++                && key.Value.String[0] >= '\u1100' && key.Value.String[0] <= '\u11FF')
++                .OrderBy(Grid.GetRow)
++                .ThenBy(Grid.GetColumn);
++            const string qwerty = "qwertyuiopasdfghjklzxcvbnm";
++            int index = 0;
++            foreach (var key in letterKeys)
++            {
++                var letter = qwerty[index++];
++                key.Text = null;
++                key.ShiftUpText = letter.ToString();
++                key.ShiftDownText = char.ToUpperInvariant(letter).ToString();
++                key.Value = new KeyValue(letter.ToString());
++            }
++
++            var shift = keys.Single(key => key.Value == KeyValues.Alpha2KeyboardKey);
++            shift.SymbolGeometry = (Geometry)FindResource("ShiftIcon");
++            shift.Text = KeyboardStrings.SHIFT;
++            shift.Value = KeyValues.LeftShiftKey;
++
++            var alphabet = keys.Single(key => key.Value == KeyValues.KoreanTypingEnglishToggleKey);
++            SetKoreanLanguageKey(alphabet, KeyValues.KoreanTypingEnglishToggleKey);
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha2.xaml.cs b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha2.xaml.cs
+index 16c8adb..8c08143 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha2.xaml.cs
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/Alpha2.xaml.cs
+@@ -11,6 +11,7 @@ namespace JuliusSweetland.OptiKey.UI.Views.Keyboards.Korean
+         public Alpha2() : base(shiftAware: false)
+         {
+             InitializeComponent();
++            ApplyKoreanTypingLayout();
+         }
+     }
+ }
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha1.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha1.xaml
+index 659fe3a..ce875fd 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha1.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha1.xaml
+@@ -1,4 +1,4 @@
+-﻿<!--
++<!--
+ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ -->
+ <controls:KeyboardView x:Class="JuliusSweetland.OptiKey.UI.Views.Keyboards.Korean.ConversationAlpha1"
+@@ -179,10 +179,11 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+         <controls:Key Grid.Row="4" Grid.Column="19" />
+ 
+         <controls:Key Grid.Row="5" Grid.Column="0"  Grid.ColumnSpan="2"
+-                      SymbolGeometry="{StaticResource CalibrateIcon}"
+-                      Text="{x:Static resx:Resources.RE_CALIBRATE}"
++                      SymbolGeometry="{StaticResource AlphaIcon}"
++                      Text="ABC"
+                       SharedSizeGroup="KeyWithSymbol"
+-                      Value="{x:Static models:KeyValues.CalibrateKey}"/>
++                      BackgroundColourOverride="{DynamicResource KeyDefaultBackgroundBrush}"
++                      Value="{x:Static models:KeyValues.ConversationEnglishKoreanToggleKey}"/>
+         <controls:Key Grid.Row="5" Grid.Column="2" Grid.ColumnSpan="2"
+                       SymbolGeometry="{StaticResource 1of2Icon}"
+                       Text="{x:Static resx:Resources.NEXT}"
+@@ -211,12 +212,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="'"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="'"/>
+-        <controls:Key Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="2"
+-                      SymbolGeometry="{StaticResource MultiKeySelectionIcon}"
+-                      Text="{x:Static resx:Resources.MULTI_KEY_SELECTION_SPLIT_WITH_NEWLINE}"
+-                      SharedSizeGroup="KeyWithSymbol"
+-                      Value="{x:Static models:KeyValues.MultiKeySelectionIsOnKey}"/>
+-        <ContentControl Grid.Row="5" Grid.Column="18" Grid.ColumnSpan="2">
++        <ContentControl Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="4">
+             <ContentControl.Style>
+                 <Style TargetType="{x:Type ContentControl}">
+                     <Setter Property="Content">
+diff --git a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha2.xaml b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha2.xaml
+index 94ecf95..2e9b922 100644
+--- a/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha2.xaml
++++ b/src/JuliusSweetland.OptiKey.Core/UI/Views/Keyboards/Korean/ConversationAlpha2.xaml
+@@ -1,4 +1,4 @@
+-﻿<!--
++<!--
+ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserved
+ -->
+ <controls:KeyboardView x:Class="JuliusSweetland.OptiKey.UI.Views.Keyboards.Korean.ConversationAlpha2"
+@@ -175,10 +175,11 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+         <controls:Key Grid.Row="4" Grid.Column="19" />
+         
+         <controls:Key Grid.Row="5" Grid.Column="0"  Grid.ColumnSpan="2"
+-                      SymbolGeometry="{StaticResource CalibrateIcon}"
+-                      Text="{x:Static resx:Resources.RE_CALIBRATE}"
++                      SymbolGeometry="{StaticResource AlphaIcon}"
++                      Text="ABC"
+                       SharedSizeGroup="KeyWithSymbol"
+-                      Value="{x:Static models:KeyValues.CalibrateKey}"/>
++                      BackgroundColourOverride="{DynamicResource KeyDefaultBackgroundBrush}"
++                      Value="{x:Static models:KeyValues.ConversationEnglishKoreanToggleKey}"/>
+         <controls:Key Grid.Row="5" Grid.Column="2" Grid.ColumnSpan="2"
+                       SymbolGeometry="{StaticResource 2of2Icon}"
+                       Text="{x:Static resx:Resources.NEXT}"
+@@ -207,12 +208,7 @@ Copyright (c) 2022 OPTIKEY LTD (UK company number 11854839) - All Rights Reserve
+                       Text="'"
+                       SharedSizeGroup="KeyWithSingleLetter"
+                       Value="'"/>
+-        <controls:Key Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="2"
+-                      SymbolGeometry="{StaticResource MultiKeySelectionIcon}"
+-                      Text="{x:Static resx:Resources.MULTI_KEY_SELECTION_SPLIT_WITH_NEWLINE}"
+-                      SharedSizeGroup="KeyWithSymbol"
+-                      Value="{x:Static models:KeyValues.MultiKeySelectionIsOnKey}"/>
+-        <ContentControl Grid.Row="5" Grid.Column="18" Grid.ColumnSpan="2">
++        <ContentControl Grid.Row="5" Grid.Column="16" Grid.ColumnSpan="4">
+             <ContentControl.Style>
+                 <Style TargetType="{x:Type ContentControl}">
+                     <Setter Property="Content">
